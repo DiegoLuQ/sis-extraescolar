@@ -465,15 +465,15 @@ export const reportesApi = {
     });
     return response.data;
   },
-  getRankingAlumnos: async (params?: { mes?: number; anio?: number; taller_id?: string }) => {
+  getRankingAlumnos: async (params?: { mes?: number; anio?: number; taller_id?: string; fecha_inicio?: string; fecha_fin?: string }) => {
     const response = await api.get('/api/reportes/ranking-alumnos', { params });
     return response.data;
   },
-  getRankingAnualTaller: async (params: { taller_id: string; anio?: number }) => {
+  getRankingAnualTaller: async (params: { taller_id: string; anio?: number; fecha_inicio?: string; fecha_fin?: string }) => {
     const response = await api.get('/api/reportes/ranking-anual-taller', { params });
     return response.data;
   },
-  getAlumnoDetalle: async (alumnoId: string, params?: { mes?: number; anio?: number }) => {
+  getAlumnoDetalle: async (alumnoId: string, params?: { mes?: number; anio?: number; fecha_inicio?: string; fecha_fin?: string }) => {
     const response = await api.get(`/api/reportes/alumno-detalle/${alumnoId}`, { params });
     return response.data;
   },

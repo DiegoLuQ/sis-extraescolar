@@ -100,6 +100,8 @@ def get_ranking_alumnos(
     mes: int = Query(None, ge=1, le=12),
     anio: int = Query(None),
     taller_id: str = Query(None),
+    fecha_inicio: str = Query(None),
+    fecha_fin: str = Query(None),
     db: Session = Depends(get_db),
     tenant: TenantContext = Depends(get_current_tenant)
 ):
@@ -110,7 +112,9 @@ def get_ranking_alumnos(
         colegio_id=tenant.colegio_id,
         mes=mes,
         anio=anio,
-        taller_id=taller_id
+        taller_id=taller_id,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin
     )
 
 
@@ -118,6 +122,8 @@ def get_ranking_alumnos(
 def get_ranking_anual_taller(
     taller_id: str = Query(...),
     anio: int = Query(None),
+    fecha_inicio: str = Query(None),
+    fecha_fin: str = Query(None),
     db: Session = Depends(get_db),
     tenant: TenantContext = Depends(get_current_tenant)
 ):
@@ -127,7 +133,9 @@ def get_ranking_anual_taller(
         db=db,
         colegio_id=tenant.colegio_id,
         taller_id=taller_id,
-        anio=anio
+        anio=anio,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin
     )
 
 
@@ -136,6 +144,8 @@ def get_alumno_detalle(
     alumno_id: str,
     mes: int = Query(None, ge=1, le=12),
     anio: int = Query(None),
+    fecha_inicio: str = Query(None),
+    fecha_fin: str = Query(None),
     db: Session = Depends(get_db),
     tenant: TenantContext = Depends(get_current_tenant)
 ):
@@ -146,7 +156,9 @@ def get_alumno_detalle(
         alumno_id=alumno_id,
         colegio_id=tenant.colegio_id,
         mes=mes,
-        anio=anio
+        anio=anio,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin
     )
     if res.get("status") == "not_found":
         raise HTTPException(status_code=404, detail="Alumno no encontrado")

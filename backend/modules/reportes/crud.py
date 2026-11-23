@@ -794,11 +794,14 @@ def get_ranking_alumnos(
     colegio_id: str,
     mes: Optional[int] = None,
     anio: Optional[int] = None,
-    taller_id: Optional[str] = None
+    taller_id: Optional[str] = None,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None
 ) -> List[Dict]:
     """
     Retorna la lista de alumnos ordenados por su porcentaje global de asistencia
     en sus talleres correspondientes al colegio especificado.
+    Permite filtrar por mes, año, taller y/o rango de fechas (ej. semestres).
     """
     from modules.alumnos.models import Alumno
     from modules.inscripciones.models import Inscripcion
@@ -863,6 +866,10 @@ def get_ranking_alumnos(
         query_asist = query_asist.filter(extract('year', Sesion.fecha_sesion) == anio)
     if mes:
         query_asist = query_asist.filter(extract('month', Sesion.fecha_sesion) == mes)
+    if fecha_inicio:
+        query_asist = query_asist.filter(func.date(Sesion.fecha_sesion) >= fecha_inicio)
+    if fecha_fin:
+        query_asist = query_asist.filter(func.date(Sesion.fecha_sesion) <= fecha_fin)
 
     asistencias_list = query_asist.all()
 
@@ -910,7 +917,9 @@ def get_ranking_anual_taller(
     db: Session,
     colegio_id: str,
     taller_id: str,
-    anio: Optional[int] = None
+    anio: Optional[int] = None,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None
 ) -> Dict:
     """
     Retorna el ranking de alumnos de un taller específico calculando el % de
@@ -970,6 +979,10 @@ def get_ranking_anual_taller(
     )
     if anio:
         query_asist = query_asist.filter(extract('year', Sesion.fecha_sesion) == anio)
+    if fecha_inicio:
+        query_asist = query_asist.filter(func.date(Sesion.fecha_sesion) >= fecha_inicio)
+    if fecha_fin:
+        query_asist = query_asist.filter(func.date(Sesion.fecha_sesion) <= fecha_fin)
 
     for asist, _ses in query_asist.all():
         alu_id = asist.alumno_id
@@ -1020,7 +1033,9 @@ def get_alumno_detalle_asistencia(
     alumno_id: str,
     colegio_id: str,
     mes: Optional[int] = None,
-    anio: Optional[int] = None
+    anio: Optional[int] = None,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None
 ) -> Dict:
     """
     Retorna la ficha de asistencia detallada de un alumno, incluyendo
@@ -1071,6 +1086,10 @@ def get_alumno_detalle_asistencia(
         query = query.filter(extract('year', Sesion.fecha_sesion) == anio)
     if mes:
         query = query.filter(extract('month', Sesion.fecha_sesion) == mes)
+    if fecha_inicio:
+        query = query.filter(func.date(Sesion.fecha_sesion) >= fecha_inicio)
+    if fecha_fin:
+        query = query.filter(func.date(Sesion.fecha_sesion) <= fecha_fin)
 
     query = query.order_by(Sesion.fecha_sesion.desc())
     registros = query.all()

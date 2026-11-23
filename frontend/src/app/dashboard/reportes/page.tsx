@@ -62,6 +62,9 @@ export default function ReportesPage() {
   const [rankingFiltroRango, setRankingFiltroRango] = useState<"todos" | "100" | "90" | "75" | "bajo75">("todos");
   const [rankingFiltroTaller, setRankingFiltroTaller] = useState<string>("");
   const [rankingBusqueda, setRankingBusqueda] = useState("");
+  const [rankingPeriodoModo, setRankingPeriodoModo] = useState<"anio" | "semestre1" | "semestre2" | "rango">("anio");
+  const [rankingFechaInicio, setRankingFechaInicio] = useState<string>("");
+  const [rankingFechaFin, setRankingFechaFin] = useState<string>("");
   const [selectedAlumnoId, setSelectedAlumnoId] = useState<string | null>(null);
   const [alumnoDetalle, setAlumnoDetalle] = useState<any>(null);
   const [loadingDetalle, setLoadingDetalle] = useState(false);
@@ -282,13 +285,22 @@ export default function ReportesPage() {
     }
   }, [metasData]);
 
-  const fetchRanking = async (tallerIdParam?: string) => {
+  const fetchRanking = async (
+    tallerIdParam?: string,
+    fechaInicioParam?: string,
+    fechaFinParam?: string
+  ) => {
     const tallerId = tallerIdParam !== undefined ? tallerIdParam : rankingFiltroTaller;
+    const fInicio = fechaInicioParam !== undefined ? fechaInicioParam : rankingFechaInicio;
+    const fFin = fechaFinParam !== undefined ? fechaFinParam : rankingFechaFin;
+
     setLoadingRanking(true);
     try {
       const data = await reportesApi.getRankingAlumnos({
         anio: parseInt(anio),
-        ...(tallerId ? { taller_id: tallerId } : {})
+        ...(tallerId ? { taller_id: tallerId } : {}),
+        ...(fInicio ? { fecha_inicio: fInicio } : {}),
+        ...(fFin ? { fecha_fin: fFin } : {})
       });
       setRankingData(data);
     } catch (error) {
@@ -298,6 +310,43 @@ export default function ReportesPage() {
       setLoadingRanking(false);
     }
   };
+
+  const aplicarPeriodoRanking = (modo: "anio" | "semestre1" | "semestre2" | "rango") => {
+    setRankingPeriodoModo(modo);
+    setRankingCurrentPage(1);
+
+    let inicio = "";
+    let fin = "";
+    if (modo === "semestre1") {
+      inicio = `${anio}-01-01`;
+      fin = `${anio}-06-30`;
+    } else if (modo === "semestre2") {
+      inicio = `${anio}-07-01`;
+      fin = `${anio}-12-31`;
+    } else if (modo === "anio") {
+      inicio = "";
+      fin = "";
+    } else if (modo === "rango") {
+      inicio = rankingFechaInicio;
+      fin = rankingFechaFin;
+    }
+
+    setRankingFechaInicio(inicio);
+    setRankingFechaFin(fin);
+    if (modo !== "rango" || (inicio && fin)) {
+      fetchRanking(rankingFiltroTaller, inicio, fin);
+    }
+  };
+
+  useEffect(() => {
+    if (rankingPeriodoModo === "semestre1") {
+      setRankingFechaInicio(`${anio}-01-01`);
+      setRankingFechaFin(`${anio}-06-30`);
+    } else if (rankingPeriodoModo === "semestre2") {
+      setRankingFechaInicio(`${anio}-07-01`);
+      setRankingFechaFin(`${anio}-12-31`);
+    }
+  }, [anio]);
 
   const fetchRankingAnual = async (tallerId: string) => {
     if (!tallerId) {
@@ -343,7 +392,9 @@ export default function ReportesPage() {
     setLoadingDetalle(true);
     try {
       const data = await reportesApi.getAlumnoDetalle(alumnoId, {
-        anio: parseInt(anio)
+        anio: parseInt(anio),
+        ...(rankingFechaInicio ? { fecha_inicio: rankingFechaInicio } : {}),
+        ...(rankingFechaFin ? { fecha_fin: rankingFechaFin } : {}),
       });
       setAlumnoDetalle(data);
     } catch (error) {
@@ -1558,6 +1609,110 @@ export default function ReportesPage() {
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* Filtro por Período / Semestre / Rango de Fechas */}
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-bold text-gray-500 mr-1 flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-calipso-600" /> Período:
+                    </span>
+                    <Button
+                      type="button"
+                      variant={rankingPeriodoModo === "anio" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => aplicarPeriodoRanking("anio")}
+                      className={`h-7 text-xs rounded-lg font-bold ${
+                        rankingPeriodoModo === "anio" ? "bg-calipso-600 hover:bg-calipso-700 text-white" : "text-gray-700"
+                      }`}
+                    >
+                      Año Completo ({anio})
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={rankingPeriodoModo === "semestre1" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => aplicarPeriodoRanking("semestre1")}
+                      className={`h-7 text-xs rounded-lg font-bold ${
+                        rankingPeriodoModo === "semestre1" ? "bg-calipso-600 hover:bg-calipso-700 text-white" : "text-gray-700"
+                      }`}
+                    >
+                      1º Semestre (Ene - Jun)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={rankingPeriodoModo === "semestre2" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => aplicarPeriodoRanking("semestre2")}
+                      className={`h-7 text-xs rounded-lg font-bold ${
+                        rankingPeriodoModo === "semestre2" ? "bg-calipso-600 hover:bg-calipso-700 text-white" : "text-gray-700"
+                      }`}
+                    >
+                      2º Semestre (Jul - Dic)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={rankingPeriodoModo === "rango" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => aplicarPeriodoRanking("rango")}
+                      className={`h-7 text-xs rounded-lg font-bold ${
+                        rankingPeriodoModo === "rango" ? "bg-calipso-600 hover:bg-calipso-700 text-white" : "text-gray-700"
+                      }`}
+                    >
+                      Rango Personalizado
+                    </Button>
+                  </div>
+
+                  {rankingPeriodoModo !== "anio" && (
+                    <div className="flex items-center gap-2">
+                      {(rankingFechaInicio || rankingFechaFin) && (
+                        <span className="text-[11px] font-semibold text-calipso-700 bg-calipso-50 px-2 py-0.5 rounded border border-calipso-200">
+                          {rankingPeriodoModo === "semestre1" ? "1º Semestre" : rankingPeriodoModo === "semestre2" ? "2º Semestre" : "Rango"}: {rankingFechaInicio || "Inicio"} al {rankingFechaFin || "Fin"}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => aplicarPeriodoRanking("anio")}
+                        className="text-xs font-semibold text-red-600 hover:underline"
+                      >
+                        Restablecer
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Inputs de fecha para cuando el usuario seleccione Rango Personalizado */}
+                {rankingPeriodoModo === "rango" && (
+                  <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
+                    <span className="font-semibold text-gray-600">Desde:</span>
+                    <input
+                      type="date"
+                      value={rankingFechaInicio}
+                      onChange={(e) => setRankingFechaInicio(e.target.value)}
+                      className="h-8 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-calipso-500"
+                    />
+                    <span className="font-semibold text-gray-600 ml-2">Hasta:</span>
+                    <input
+                      type="date"
+                      value={rankingFechaFin}
+                      onChange={(e) => setRankingFechaFin(e.target.value)}
+                      className="h-8 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-calipso-500"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setRankingCurrentPage(1);
+                        fetchRanking(rankingFiltroTaller, rankingFechaInicio, rankingFechaFin);
+                      }}
+                      className="h-8 text-xs font-bold bg-calipso-600 hover:bg-calipso-700 text-white ml-2 rounded-md shadow-xs"
+                    >
+                      <Filter className="h-3.5 w-3.5 mr-1" />
+                      Aplicar Rango
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Botones de Filtro Rápido */}

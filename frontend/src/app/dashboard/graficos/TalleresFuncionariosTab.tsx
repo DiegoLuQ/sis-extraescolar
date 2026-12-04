@@ -88,9 +88,11 @@ interface TalleresFuncionariosResponse {
 
 interface Props {
   anio: string;
+  isMacaya?: boolean;
 }
 
-export default function TalleresFuncionariosTab({ anio }: Props) {
+export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Props) {
+  const barColor = isMacaya ? "#16a34a" : "#2563eb";
   const currentMonth = new Date().getMonth() + 1;
   const defaultMes = currentMonth >= 3 && currentMonth <= 12 ? currentMonth.toString() : "3";
 
@@ -610,7 +612,7 @@ export default function TalleresFuncionariosTab({ anio }: Props) {
                       />
                       <Bar dataKey="asistencias" radius={[0, 6, 6, 0]} barSize={22}>
                         {chartTalleresData.map((item) => (
-                          <Cell key={item.id} fill={item.asistencias > 0 ? "#0891b2" : "#cbd5e1"} />
+                          <Cell key={item.id} fill={item.asistencias > 0 ? barColor : "#cbd5e1"} />
                         ))}
                         <LabelList
                           dataKey="asistencias"
@@ -661,7 +663,7 @@ export default function TalleresFuncionariosTab({ anio }: Props) {
                         formatter={(value: any) => [`${value} asistencias`, "Total Mes"]}
                         contentStyle={{ fontSize: 12, borderRadius: 8 }}
                       />
-                      <Bar dataKey="total" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                      <Bar dataKey="total" fill={barColor} radius={[6, 6, 0, 0]} maxBarSize={44}>
                         <LabelList
                           dataKey="total"
                           position="top"

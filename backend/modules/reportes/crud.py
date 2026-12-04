@@ -1220,7 +1220,15 @@ def get_graficos_asistencia(
     ).all()
     retiro_map = {(str(r.alumno_id), str(r.taller_id)): r.fecha_retiro for r in retiros}
 
-    acc = {str(t.id): {"asistencias": 0, "registros": 0} for t in talleres}
+    acc = {
+        str(t.id): {
+            "asistencias": 0,
+            "registros": 0,
+            "semanas": set(),
+            "meses": set(),
+        }
+        for t in talleres
+    }
     mes_acc: Dict[int, Dict[str, int]] = {}
 
     for sesion_id, alumno_id, estado in asistencias:
@@ -1234,6 +1242,8 @@ def get_graficos_asistencia(
         if taller_id not in acc:
             continue
         acc[taller_id]["registros"] += 1
+        acc[taller_id]["semanas"].add((fecha.isocalendar()[0], fecha.isocalendar()[1]))
+        acc[taller_id]["meses"].add(fecha.month)
         m = fecha.month
         if m not in mes_acc:
             mes_acc[m] = {"asistencias": 0, "registros": 0}
@@ -1252,6 +1262,10 @@ def get_graficos_asistencia(
         tid = str(t.id)
         a = acc[tid]["asistencias"]
         r = acc[tid]["registros"]
+        semanas_activas = len(acc[tid]["semanas"])
+        meses_activos = len(acc[tid]["meses"])
+        prom_semanal = round(a / semanas_activas, 1) if semanas_activas > 0 else 0.0
+        prom_mensual = round(a / meses_activos, 1) if meses_activos > 0 else 0.0
         tot_asist += a
         tot_reg += r
         meta = t.meta_asistencia if t.meta_asistencia else colegio_meta
@@ -1269,6 +1283,10 @@ def get_graficos_asistencia(
             "porcentaje": pct,
             "meta": meta,
             "cumple": cumple,
+            "semanas_activas": semanas_activas,
+            "meses_activos": meses_activos,
+            "promedio_semanal": prom_semanal,
+            "promedio_mensual": prom_mensual,
         })
 
     # Ordenar de mayor a menor % de asistencia; desempate por asistencias desc y nombre asc

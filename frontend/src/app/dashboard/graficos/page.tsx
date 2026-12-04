@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportesApi } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,6 +68,10 @@ interface TallerGraficoItem {
   porcentaje: number;
   meta: number;
   cumple: boolean;
+  semanas_activas?: number;
+  meses_activos?: number;
+  promedio_semanal?: number;
+  promedio_mensual?: number;
 }
 
 interface EvolucionMensualItem {
@@ -127,7 +132,42 @@ function EvolucionTooltip({ active, payload }: any) {
   );
 }
 
+function PromedioTooltip({
+  active,
+  payload,
+  promedioModo,
+}: {
+  active?: boolean;
+  payload?: any[];
+  promedioModo: "semanal" | "mensual";
+}) {
+  if (!active || !payload || !payload.length) return null;
+  const item: TallerGraficoItem = payload[0].payload;
+  const valor = promedioModo === "semanal" ? item.promedio_semanal ?? 0 : item.promedio_mensual ?? 0;
+  const unidad =
+    promedioModo === "semanal"
+      ? `${item.semanas_activas ?? 0} sem. con actividad`
+      : `${item.meses_activos ?? 0} mes(es) con actividad`;
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg shadow-lg p-3 text-xs space-y-1 max-w-xs">
+      <p className="font-bold text-gray-900">{item.nombre_taller}</p>
+      <p className="text-gray-700">
+        Promedio {promedioModo}: <span className="font-black text-calipso-700">{valor}</span> alumnos
+      </p>
+      <p className="text-gray-500">
+        Total asistencias: {item.asistencias} ({unidad})
+      </p>
+      <p className="text-gray-400">Cumplimiento: {item.porcentaje}%</p>
+    </div>
+  );
+}
+
 export default function GraficosPage() {
+  const { user } = useAuthStore();
+  const isMacaya = (user?.nombre_colegio || "").toLowerCase().includes("macaya");
+  const schoolBarColor = isMacaya ? "#16a34a" : "#2563eb";
+  const schoolRefColor = isMacaya ? "#14532d" : "#1e3a8a";
+
   const currentYear = new Date().getFullYear();
   const [activeTab, setActiveTab] = useState<string>("alumnos");
   const [anio, setAnio] = useState<string>(currentYear.toString());
@@ -150,6 +190,8 @@ export default function GraficosPage() {
   // Refs para descarga JPG
   const evolucionChartRef = useRef<HTMLDivElement>(null);
   const groupChartRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const promedioChartRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const [promedioModo, setPromedioModo] = useState<"semanal" | "mensual">("semanal");
 
   const yearsOptions = useMemo(() => {
     const arr = [];
@@ -232,6 +274,19 @@ export default function GraficosPage() {
     return grupos;
   }, [talleresFiltrados, talleresPorGrafico]);
 
+  const gruposPromedio = useMemo(() => {
+    const ordenados = [...talleresFiltrados].sort((a, b) => {
+      const va = promedioModo === "semanal" ? a.promedio_semanal ?? 0 : a.promedio_mensual ?? 0;
+      const vb = promedioModo === "semanal" ? b.promedio_semanal ?? 0 : b.promedio_mensual ?? 0;
+      return vb - va || b.asistencias - a.asistencias || a.nombre_taller.localeCompare(b.nombre_taller);
+    });
+    const grupos: TallerGraficoItem[][] = [];
+    for (let i = 0; i < ordenados.length; i += talleresPorGrafico) {
+      grupos.push(ordenados.slice(i, i + talleresPorGrafico));
+    }
+    return grupos;
+  }, [talleresFiltrados, talleresPorGrafico, promedioModo]);
+
   const periodoTitulo = useMemo(() => {
     if (modo === "mensual") {
       const mLabel = MESES.find((m) => m.value === mes)?.label || mes;
@@ -248,9 +303,7 @@ export default function GraficosPage() {
 
   const getBarColor = (item: TallerGraficoItem) => {
     if (item.registros === 0) return "#cbd5e1";
-    if (item.cumple) return "#10b981";
-    if (item.porcentaje >= 70) return "#f59e0b";
-    return "#ef4444";
+    return schoolBarColor;
   };
 
   const handleDownloadJpg = async (element: HTMLDivElement | null, filename: string) => {
@@ -521,17 +574,12 @@ export default function GraficosPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-gray-600">
-                  <span className="flex items-center gap-1">
-                    <span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                    Cumple meta
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="inline-block w-2.5 h-2.5 rounded-sm bg-amber-500" />
-                    70% – Meta
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="inline-block w-2.5 h-2.5 rounded-sm bg-rose-500" />
-                    Bajo 70%
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="inline-block w-2.5 h-2.5 rounded-sm"
+                      style={{ backgroundColor: schoolBarColor }}
+                    />
+                    {isMacaya ? "Colegio Macaya" : "Colegio Diego Portales"}
                   </span>
                   <span className="text-gray-400">| Meta colegio: {metaColegio}%</span>
                 </div>
@@ -637,12 +685,12 @@ export default function GraficosPage() {
                             {metrica === "porcentaje" && (
                               <ReferenceLine
                                 y={metaColegio}
-                                stroke="#0f766e"
+                                stroke={schoolRefColor}
                                 strokeDasharray="4 4"
                                 label={{
                                   value: `Meta ${metaColegio}%`,
                                   position: "insideTopRight",
-                                  fill: "#0f766e",
+                                  fill: schoolRefColor,
                                   fontSize: 11,
                                   fontWeight: 700,
                                 }}
@@ -650,7 +698,7 @@ export default function GraficosPage() {
                             )}
                             <Bar
                               dataKey={dataKeyEvolucion}
-                              fill="#0891b2"
+                              fill={schoolBarColor}
                               radius={[6, 6, 0, 0]}
                               maxBarSize={56}
                             >
@@ -759,7 +807,7 @@ export default function GraficosPage() {
                                   {metrica === "porcentaje" && (
                                     <ReferenceLine
                                       x={metaColegio}
-                                      stroke="#0f766e"
+                                      stroke={schoolRefColor}
                                       strokeDasharray="4 4"
                                     />
                                   )}
@@ -786,13 +834,152 @@ export default function GraficosPage() {
                   })}
                 </div>
               )}
+
+              {/* Sección: Asistencia Promedio por Taller (Semanal / Mensual) */}
+              {gruposPromedio.length > 0 && (
+                <div className="space-y-4 pt-4 border-t border-slate-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                        <TrendingUp className="h-5 w-5 text-calipso-600" />
+                        Asistencia Promedio por Taller ({promedioModo === "semanal" ? "Por Semana" : "Por Mes"})
+                      </h2>
+                      <p className="text-xs text-gray-500">
+                        {promedioModo === "semanal"
+                          ? "Promedio de asistentes por cada semana con actividad en el período."
+                          : "Promedio de asistentes por cada mes con actividad en el período."}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 p-1 rounded-xl w-fit">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={promedioModo === "semanal" ? "default" : "ghost"}
+                        onClick={() => setPromedioModo("semanal")}
+                        className={`h-7 text-xs font-bold rounded-lg ${
+                          promedioModo === "semanal"
+                            ? "bg-calipso-600 hover:bg-calipso-700 text-white"
+                            : "text-gray-600"
+                        }`}
+                      >
+                        Promedio por Semana
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={promedioModo === "mensual" ? "default" : "ghost"}
+                        onClick={() => setPromedioModo("mensual")}
+                        className={`h-7 text-xs font-bold rounded-lg ${
+                          promedioModo === "mensual"
+                            ? "bg-calipso-600 hover:bg-calipso-700 text-white"
+                            : "text-gray-600"
+                        }`}
+                      >
+                        Promedio por Mes
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    {gruposPromedio.map((grupo, idx) => {
+                      const startRank = idx * talleresPorGrafico + 1;
+                      const endRank = startRank + grupo.length - 1;
+                      const chartHeight = Math.max(260, grupo.length * 36 + 50);
+                      const avgKey = promedioModo === "semanal" ? "promedio_semanal" : "promedio_mensual";
+
+                      return (
+                        <div
+                          key={`avg-${promedioModo}-${idx}`}
+                          ref={(el) => {
+                            promedioChartRefs.current[idx] = el;
+                          }}
+                        >
+                          <Card className="border-0 shadow-md bg-white overflow-hidden">
+                            <CardHeader className="bg-slate-50/60 border-b border-slate-100 py-3 px-5 flex flex-row items-center justify-between gap-2">
+                              <div>
+                                <CardTitle className="text-sm font-bold text-gray-800">
+                                  {gruposPromedio.length > 1
+                                    ? `Promedio ${promedioModo === "semanal" ? "Semanal" : "Mensual"} (${startRank} al ${endRank})`
+                                    : `Promedio ${promedioModo === "semanal" ? "Semanal" : "Mensual"} por Taller`}
+                                </CardTitle>
+                                <p className="text-[11px] text-gray-500 mt-0.5">
+                                  {periodoTitulo} · {grupo.length} talleres · Alumnos promedio
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  handleDownloadJpg(
+                                    promedioChartRefs.current[idx],
+                                    `promedio_${promedioModo}_grupo_${idx + 1}_${anio}`
+                                  )
+                                }
+                                className="h-7 text-xs font-bold gap-1"
+                              >
+                                <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
+                                JPG
+                              </Button>
+                            </CardHeader>
+                            <CardContent className="p-3 sm:p-4">
+                              <div style={{ height: chartHeight }} className="w-full">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <BarChart
+                                    data={grupo}
+                                    layout="vertical"
+                                    margin={{ top: 10, right: 48, left: 8, bottom: 5 }}
+                                  >
+                                    <CartesianGrid
+                                      strokeDasharray="3 3"
+                                      stroke="#e2e8f0"
+                                      horizontal={false}
+                                    />
+                                    <XAxis
+                                      type="number"
+                                      domain={[0, "auto"]}
+                                      tick={{ fontSize: 11, fill: "#64748b" }}
+                                    />
+                                    <YAxis
+                                      type="category"
+                                      dataKey="nombre_taller"
+                                      width={155}
+                                      tick={{ fontSize: 11, fill: "#334155", fontWeight: 500 }}
+                                      tickFormatter={(val: string) =>
+                                        val.length > 22 ? `${val.slice(0, 21)}…` : val
+                                      }
+                                    />
+                                    <Tooltip
+                                      content={<PromedioTooltip promedioModo={promedioModo} />}
+                                    />
+                                    <Bar dataKey={avgKey} radius={[0, 6, 6, 0]} barSize={20}>
+                                      {grupo.map((entry) => (
+                                        <Cell key={entry.taller_id} fill={getBarColor(entry)} />
+                                      ))}
+                                      <LabelList
+                                        dataKey={avgKey}
+                                        position="right"
+                                        style={{ fontSize: 11, fontWeight: 700, fill: "#1e293b" }}
+                                      />
+                                    </Bar>
+                                  </BarChart>
+                                </ResponsiveContainer>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </TabsContent>
 
         {/* PESTAÑA 2: TALLERES FUNCIONARIOS */}
         <TabsContent value="funcionarios">
-          <TalleresFuncionariosTab anio={anio} />
+          <TalleresFuncionariosTab anio={anio} isMacaya={isMacaya} />
         </TabsContent>
       </Tabs>
     </div>

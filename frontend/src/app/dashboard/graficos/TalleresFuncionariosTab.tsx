@@ -32,6 +32,7 @@ import {
   BarChart2,
   TrendingUp,
   Users,
+  Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
 import { toJpeg } from "html-to-image";
@@ -112,8 +113,11 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
     Record<string, { semana_1: number; semana_2: number; semana_3: number; semana_4: number; semana_5: number }>
   >({});
 
-  // Filtro de gráfico (Anual o Mes específico)
-  const [graficoPeriodo, setGraficoPeriodo] = useState<string>("anual");
+  // Filtros de gráficos (Anual, 1er Semestre, 2do Semestre, Mensual, Rango de fechas)
+  const [graficoModo, setGraficoModo] = useState<"anual" | "semestre1" | "semestre2" | "mensual" | "rango">("anual");
+  const [graficoMes, setGraficoMes] = useState<string>(defaultMes);
+  const [graficoFechaInicio, setGraficoFechaInicio] = useState<string>("");
+  const [graficoFechaFin, setGraficoFechaFin] = useState<string>("");
 
   const chartTalleresRef = useRef<HTMLDivElement>(null);
   const chartMensualRef = useRef<HTMLDivElement>(null);
@@ -273,27 +277,67 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
     }
   };
 
+  const mesesFiltradosGrafico = useMemo(() => {
+    if (graficoModo === "semestre1") {
+      return MESES_ESCOLARES.filter((m) => m.num >= 3 && m.num <= 6);
+    }
+    if (graficoModo === "semestre2") {
+      return MESES_ESCOLARES.filter((m) => m.num >= 7 && m.num <= 12);
+    }
+    if (graficoModo === "mensual") {
+      const mNum = parseInt(graficoMes, 10);
+      return MESES_ESCOLARES.filter((m) => m.num === mNum);
+    }
+    if (graficoModo === "rango") {
+      const startM = graficoFechaInicio ? parseInt(graficoFechaInicio.split("-")[1], 10) : 3;
+      const endM = graficoFechaFin ? parseInt(graficoFechaFin.split("-")[1], 10) : 12;
+      const minM = Math.min(startM, endM);
+      const maxM = Math.max(startM, endM);
+      return MESES_ESCOLARES.filter((m) => m.num >= minM && m.num <= maxM);
+    }
+    return MESES_ESCOLARES;
+  }, [graficoModo, graficoMes, graficoFechaInicio, graficoFechaFin]);
+
+  const graficoPeriodoTitulo = useMemo(() => {
+    if (graficoModo === "semestre1") return `1º Semestre ${anio} (Mar - Jun)`;
+    if (graficoModo === "semestre2") return `2º Semestre ${anio} (Jul - Dic)`;
+    if (graficoModo === "mensual") {
+      const mNom = MESES_ESCOLARES.find((m) => m.num.toString() === graficoMes)?.nombre || graficoMes;
+      return `${mNom} ${anio}`;
+    }
+    if (graficoModo === "rango") {
+      if (graficoFechaInicio || graficoFechaFin) {
+        return `Rango: ${graficoFechaInicio || "Inicio"} al ${graficoFechaFin || "Fin"}`;
+      }
+      return `Rango de Fechas ${anio}`;
+    }
+    return `Año Completo ${anio} (Mar - Dic)`;
+  }, [graficoModo, graficoMes, graficoFechaInicio, graficoFechaFin, anio]);
+
   const chartTalleresData = useMemo(() => {
     if (!data) return [];
     return data.filas
-      .map((f) => ({
-        id: f.id,
-        nombre: f.nombre,
-        asistencias:
-          graficoPeriodo === "anual"
-            ? f.total_anual
-            : f.totales_por_mes[graficoPeriodo] || 0,
-      }))
+      .map((f) => {
+        const total = mesesFiltradosGrafico.reduce(
+          (acc, m) => acc + (f.totales_por_mes[m.num.toString()] || 0),
+          0
+        );
+        return {
+          id: f.id,
+          nombre: f.nombre,
+          asistencias: total,
+        };
+      })
       .sort((a, b) => b.asistencias - a.asistencias || a.nombre.localeCompare(b.nombre));
-  }, [data, graficoPeriodo]);
+  }, [data, mesesFiltradosGrafico]);
 
   const chartMensualData = useMemo(() => {
     if (!data) return [];
-    return MESES_ESCOLARES.map((m) => ({
+    return mesesFiltradosGrafico.map((m) => ({
       mes: m.nombre,
       total: data.totales_mensuales[m.num.toString()] || 0,
     }));
-  }, [data]);
+  }, [data, mesesFiltradosGrafico]);
 
   const mesActivoNombre =
     MESES_ESCOLARES.find((m) => m.num.toString() === mesActivo)?.nombre || mesActivo;
@@ -550,7 +594,82 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
 
       {/* 3. Gráficos de Talleres Funcionarios */}
       {data && data.filas.length > 0 && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          {/* Barra de filtros para gráficos de funcionarios */}
+          <Card className="border-0 shadow-sm bg-white">
+            <CardContent className="p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-bold text-gray-500 mr-1 flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5 text-calipso-600" /> Filtrar Gráficos:
+                  </span>
+                  {(
+                    [
+                      { id: "anual", label: "Año Completo" },
+                      { id: "semestre1", label: "1º Semestre (Mar - Jun)" },
+                      { id: "semestre2", label: "2º Semestre (Jul - Dic)" },
+                      { id: "mensual", label: "Mensual" },
+                      { id: "rango", label: "Rango Fechas" },
+                    ] as const
+                  ).map((op) => (
+                    <Button
+                      key={op.id}
+                      type="button"
+                      size="sm"
+                      variant={graficoModo === op.id ? "default" : "outline"}
+                      onClick={() => setGraficoModo(op.id)}
+                      className={`h-8 text-xs font-bold rounded-lg ${
+                        graficoModo === op.id
+                          ? "bg-calipso-600 hover:bg-calipso-700 text-white"
+                          : "text-gray-700"
+                      }`}
+                    >
+                      {op.label}
+                    </Button>
+                  ))}
+                </div>
+
+                {graficoModo === "mensual" && (
+                  <Select value={graficoMes} onValueChange={setGraficoMes}>
+                    <SelectTrigger className="w-36 h-8 text-xs font-semibold bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MESES_ESCOLARES.map((m) => (
+                        <SelectItem key={m.num} value={m.num.toString()}>
+                          {m.nombre}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+
+              {graficoModo === "rango" && (
+                <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
+                  <span className="font-semibold text-gray-600">Desde:</span>
+                  <input
+                    type="date"
+                    value={graficoFechaInicio}
+                    onChange={(e) => setGraficoFechaInicio(e.target.value)}
+                    className="h-8 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-calipso-500"
+                  />
+                  <span className="font-semibold text-gray-600 ml-2">Hasta:</span>
+                  <input
+                    type="date"
+                    value={graficoFechaFin}
+                    onChange={(e) => setGraficoFechaFin(e.target.value)}
+                    className="h-8 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-calipso-500"
+                  />
+                  <span className="text-[11px] text-gray-500 ml-2">
+                    (Filtra los meses incluidos en el rango seleccionado)
+                  </span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           {/* Gráfico por Taller */}
           <div ref={chartTalleresRef}>
             <Card className="border-0 shadow-md bg-white overflow-hidden">
@@ -560,35 +679,22 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
                     <BarChart2 className="h-4 w-4 text-calipso-600" />
                     Asistencia por Taller Funcionario
                   </CardTitle>
-                  <p className="text-[11px] text-gray-500 mt-0.5">Ordenado de mayor a menor ({anio})</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    {graficoPeriodoTitulo} · Ordenado de mayor a menor
+                  </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Select value={graficoPeriodo} onValueChange={setGraficoPeriodo}>
-                    <SelectTrigger className="w-32 h-7 text-xs font-semibold bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="anual">Año Completo</SelectItem>
-                      {MESES_ESCOLARES.map((m) => (
-                        <SelectItem key={m.num} value={m.num.toString()}>
-                          {m.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      handleDownloadJpg(chartTalleresRef, `talleres_funcionarios_${graficoPeriodo}_${anio}`)
-                    }
-                    className="h-7 text-xs font-bold gap-1"
-                  >
-                    <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
-                    JPG
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    handleDownloadJpg(chartTalleresRef, `talleres_funcionarios_${graficoModo}_${anio}`)
+                  }
+                  className="h-7 text-xs font-bold gap-1"
+                >
+                  <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
+                  JPG
+                </Button>
               </CardHeader>
               <CardContent className="p-4">
                 <div style={{ height: Math.max(260, chartTalleresData.length * 42 + 40) }} className="w-full">
@@ -636,13 +742,13 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
                     <TrendingUp className="h-4 w-4 text-emerald-600" />
                     Asistencia Mensual Total Funcionarios ({anio})
                   </CardTitle>
-                  <p className="text-[11px] text-gray-500 mt-0.5">Marzo a Diciembre</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">{graficoPeriodoTitulo}</p>
                 </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => handleDownloadJpg(chartMensualRef, `funcionarios_mensual_${anio}`)}
+                  onClick={() => handleDownloadJpg(chartMensualRef, `funcionarios_mensual_${graficoModo}_${anio}`)}
                   className="h-7 text-xs font-bold gap-1"
                 >
                   <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
@@ -675,6 +781,7 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
                 </div>
               </CardContent>
             </Card>
+          </div>
           </div>
         </div>
       )}

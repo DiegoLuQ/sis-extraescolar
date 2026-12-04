@@ -74,3 +74,29 @@ class MetasReportResponse(BaseModel):
     total_mensual: MetasTotal
     semanas: List[MetasSemana]
 
+
+class TallerFuncionarioCreate(BaseModel):
+    nombre: str
+    anio: int
+    orden: Optional[int] = 0
+
+
+class TallerFuncionarioUpdate(BaseModel):
+    nombre: Optional[str] = None
+    orden: Optional[int] = None
+
+
+class AsistenciaFuncionarioMesItem(BaseModel):
+    taller_funcionario_id: str
+    semana_1: int = 0
+    semana_2: int = 0
+    semana_3: int = 0
+    semana_4: int = 0
+    semana_5: int = 0
+
+
+class AsistenciaFuncionarioMesBulk(BaseModel):
+    anio: int
+    mes: int
+    items: List[AsistenciaFuncionarioMesItem]
+

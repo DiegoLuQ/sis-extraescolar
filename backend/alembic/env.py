@@ -15,6 +15,7 @@ from modules.asistencias.models import Asistencia
 from modules.roles.models import Rol, Permiso
 from modules.correos.models import CorreoReporte
 from modules.reportes_programados.models import ReporteProgramado
+from modules.reportes.models import TallerFuncionario, AsistenciaTallerFuncionario
 from core.database import Base
 from core.config import settings
 

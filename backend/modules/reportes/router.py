@@ -188,4 +188,84 @@ def get_graficos_asistencia(
     )
 
 
+@router.get("/talleres-funcionarios")
+def get_talleres_funcionarios(
+    anio: int = Query(...),
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para ver talleres de funcionarios")
+    return crud.get_talleres_funcionarios_report(db=db, colegio_id=tenant.colegio_id, anio=anio)
+
+
+@router.post("/talleres-funcionarios")
+def create_taller_funcionario(
+    payload: schemas.TallerFuncionarioCreate,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para administrar talleres de funcionarios")
+    return crud.create_taller_funcionario(
+        db=db,
+        colegio_id=tenant.colegio_id,
+        nombre=payload.nombre,
+        anio=payload.anio,
+        orden=payload.orden or 0
+    )
+
+
+@router.patch("/talleres-funcionarios/{taller_id}")
+def update_taller_funcionario(
+    taller_id: str,
+    payload: schemas.TallerFuncionarioUpdate,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para administrar talleres de funcionarios")
+    res = crud.update_taller_funcionario(
+        db=db,
+        colegio_id=tenant.colegio_id,
+        taller_id=taller_id,
+        nombre=payload.nombre,
+        orden=payload.orden
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="Taller de funcionario no encontrado")
+    return res
+
+
+@router.delete("/talleres-funcionarios/{taller_id}")
+def delete_taller_funcionario(
+    taller_id: str,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para administrar talleres de funcionarios")
+    ok = crud.delete_taller_funcionario(db=db, colegio_id=tenant.colegio_id, taller_id=taller_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Taller de funcionario no encontrado")
+    return {"status": "deleted"}
+
+
+@router.put("/talleres-funcionarios/asistencias")
+def save_asistencias_funcionarios_mes(
+    payload: schemas.AsistenciaFuncionarioMesBulk,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para registrar asistencias de funcionarios")
+    return crud.upsert_asistencias_funcionarios_mes(
+        db=db,
+        colegio_id=tenant.colegio_id,
+        anio=payload.anio,
+        mes=payload.mes,
+        items=[item.model_dump() for item in payload.items]
+    )
+
+
 

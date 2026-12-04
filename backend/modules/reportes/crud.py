@@ -1308,4 +1308,173 @@ def get_graficos_asistencia(
     }
 
 
+def get_talleres_funcionarios_report(db: Session, colegio_id: str, anio: int) -> Dict:
+    """
+    Retorna los talleres de funcionarios del colegio para un año, junto con
+    sus registros semanales (5 semanas por mes) y la matriz consolidada de Marzo a Diciembre.
+    """
+    from modules.reportes.models import TallerFuncionario, AsistenciaTallerFuncionario
+
+    meses = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    talleres = db.query(TallerFuncionario).filter(
+        TallerFuncionario.colegio_id == str(colegio_id),
+        TallerFuncionario.anio == anio,
+        TallerFuncionario.is_active == True
+    ).order_by(TallerFuncionario.orden.asc(), TallerFuncionario.nombre.asc()).all()
+
+    taller_ids = [t.id for t in talleres]
+    asistencias = []
+    if taller_ids:
+        asistencias = db.query(AsistenciaTallerFuncionario).filter(
+            AsistenciaTallerFuncionario.taller_funcionario_id.in_(taller_ids),
+            AsistenciaTallerFuncionario.anio == anio,
+            AsistenciaTallerFuncionario.mes.in_(meses)
+        ).all()
+
+    asist_map = {(a.taller_funcionario_id, a.mes): a for a in asistencias}
+
+    filas = []
+    totales_mensuales = {str(m): 0 for m in meses}
+    total_general = 0
+
+    for t in talleres:
+        semanas_por_mes = {}
+        totales_por_mes = {}
+        total_anual = 0
+        for m in meses:
+            reg = asist_map.get((t.id, m))
+            s1 = reg.semana_1 if reg else 0
+            s2 = reg.semana_2 if reg else 0
+            s3 = reg.semana_3 if reg else 0
+            s4 = reg.semana_4 if reg else 0
+            s5 = reg.semana_5 if reg else 0
+            tot_mes = s1 + s2 + s3 + s4 + s5
+            semanas_por_mes[str(m)] = {
+                "semana_1": s1,
+                "semana_2": s2,
+                "semana_3": s3,
+                "semana_4": s4,
+                "semana_5": s5,
+                "total": tot_mes,
+            }
+            totales_por_mes[str(m)] = tot_mes
+            totales_mensuales[str(m)] += tot_mes
+            total_anual += tot_mes
+
+        total_general += total_anual
+        filas.append({
+            "id": t.id,
+            "nombre": t.nombre,
+            "orden": t.orden,
+            "semanas_por_mes": semanas_por_mes,
+            "totales_por_mes": totales_por_mes,
+            "total_anual": total_anual,
+        })
+
+    return {
+        "anio": anio,
+        "meses": meses,
+        "filas": filas,
+        "totales_mensuales": totales_mensuales,
+        "total_general": total_general,
+    }
+
+
+def create_taller_funcionario(db: Session, colegio_id: str, nombre: str, anio: int, orden: int = 0) -> Dict:
+    from modules.reportes.models import TallerFuncionario
+    nuevo = TallerFuncionario(
+        colegio_id=str(colegio_id),
+        anio=anio,
+        nombre=nombre.strip(),
+        orden=orden or 0,
+        is_active=True,
+    )
+    db.add(nuevo)
+    db.commit()
+    db.refresh(nuevo)
+    return {"id": nuevo.id, "nombre": nuevo.nombre, "anio": nuevo.anio, "orden": nuevo.orden}
+
+
+def update_taller_funcionario(db: Session, colegio_id: str, taller_id: str, nombre: Optional[str] = None, orden: Optional[int] = None) -> Optional[Dict]:
+    from modules.reportes.models import TallerFuncionario
+    taller = db.query(TallerFuncionario).filter(
+        TallerFuncionario.id == str(taller_id),
+        TallerFuncionario.colegio_id == str(colegio_id)
+    ).first()
+    if not taller:
+        return None
+    if nombre is not None:
+        taller.nombre = nombre.strip()
+    if orden is not None:
+        taller.orden = orden
+    db.commit()
+    db.refresh(taller)
+    return {"id": taller.id, "nombre": taller.nombre, "anio": taller.anio, "orden": taller.orden}
+
+
+def delete_taller_funcionario(db: Session, colegio_id: str, taller_id: str) -> bool:
+    from modules.reportes.models import TallerFuncionario
+    taller = db.query(TallerFuncionario).filter(
+        TallerFuncionario.id == str(taller_id),
+        TallerFuncionario.colegio_id == str(colegio_id)
+    ).first()
+    if not taller:
+        return False
+    db.delete(taller)
+    db.commit()
+    return True
+
+
+def upsert_asistencias_funcionarios_mes(db: Session, colegio_id: str, anio: int, mes: int, items: List[Dict]) -> Dict:
+    from modules.reportes.models import TallerFuncionario, AsistenciaTallerFuncionario
+
+    valid_ids = {
+        t.id for t in db.query(TallerFuncionario.id).filter(
+            TallerFuncionario.colegio_id == str(colegio_id),
+            TallerFuncionario.anio == anio,
+            TallerFuncionario.is_active == True
+        ).all()
+    }
+
+    guardados = 0
+    for item in items:
+        tid = str(item["taller_funcionario_id"])
+        if tid not in valid_ids:
+            continue
+        reg = db.query(AsistenciaTallerFuncionario).filter(
+            AsistenciaTallerFuncionario.taller_funcionario_id == tid,
+            AsistenciaTallerFuncionario.anio == anio,
+            AsistenciaTallerFuncionario.mes == mes
+        ).first()
+        s1 = max(0, int(item.get("semana_1") or 0))
+        s2 = max(0, int(item.get("semana_2") or 0))
+        s3 = max(0, int(item.get("semana_3") or 0))
+        s4 = max(0, int(item.get("semana_4") or 0))
+        s5 = max(0, int(item.get("semana_5") or 0))
+
+        if reg:
+            reg.semana_1 = s1
+            reg.semana_2 = s2
+            reg.semana_3 = s3
+            reg.semana_4 = s4
+            reg.semana_5 = s5
+        else:
+            reg = AsistenciaTallerFuncionario(
+                taller_funcionario_id=tid,
+                colegio_id=str(colegio_id),
+                anio=anio,
+                mes=mes,
+                semana_1=s1,
+                semana_2=s2,
+                semana_3=s3,
+                semana_4=s4,
+                semana_5=s5,
+            )
+            db.add(reg)
+        guardados += 1
+
+    db.commit()
+    return {"guardados": guardados}
+
+
 

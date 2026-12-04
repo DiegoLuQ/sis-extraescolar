@@ -487,6 +487,37 @@ export const reportesApi = {
     const response = await api.get('/api/reportes/graficos-asistencia', { params });
     return response.data;
   },
+  getTalleresFuncionarios: async (anio: number) => {
+    const response = await api.get('/api/reportes/talleres-funcionarios', { params: { anio } });
+    return response.data;
+  },
+  createTallerFuncionario: async (data: { nombre: string; anio: number; orden?: number }) => {
+    const response = await api.post('/api/reportes/talleres-funcionarios', data);
+    return response.data;
+  },
+  updateTallerFuncionario: async (tallerId: string, data: { nombre?: string; orden?: number }) => {
+    const response = await api.patch(`/api/reportes/talleres-funcionarios/${tallerId}`, data);
+    return response.data;
+  },
+  deleteTallerFuncionario: async (tallerId: string) => {
+    const response = await api.delete(`/api/reportes/talleres-funcionarios/${tallerId}`);
+    return response.data;
+  },
+  saveAsistenciasFuncionariosMes: async (data: {
+    anio: number;
+    mes: number;
+    items: Array<{
+      taller_funcionario_id: string;
+      semana_1: number;
+      semana_2: number;
+      semana_3: number;
+      semana_4: number;
+      semana_5: number;
+    }>;
+  }) => {
+    const response = await api.put('/api/reportes/talleres-funcionarios/asistencias', data);
+    return response.data;
+  },
 };
 
 export interface CorreoReporte {

@@ -8,37 +8,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { School, Loader2 } from "lucide-react";
-import { colegiosApi } from "@/lib/api";
-import type { Colegio } from "@/types";
 
 export default function LoginPage() {
   const router = useRouter();
   const { login, isLoading, error, isAuthenticated, isHydrated, clearError } = useAuthStore();
   const [nombre, setNombre] = useState("");
   const [password, setPassword] = useState("");
-  const [colegioId, setColegioId] = useState("");
-  const [colegios, setColegios] = useState<Colegio[]>([]);
-  const [loadingColegios, setLoadingColegios] = useState(true);
 
   useEffect(() => {
     if (isHydrated && isAuthenticated) {
       router.push("/dashboard");
     }
   }, [isHydrated, isAuthenticated, router]);
-
-  useEffect(() => {
-    const fetchColegios = async () => {
-      try {
-        const data = await colegiosApi.getAll();
-        setColegios(data);
-      } catch (err) {
-        console.error("Error cargando colegios:", err);
-      } finally {
-        setLoadingColegios(false);
-      }
-    };
-    fetchColegios();
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -49,7 +30,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await login(nombre, password, colegioId || undefined);
+      await login(nombre, password);
       router.push("/dashboard");
     } catch {
       // Error ya manejado por el store
@@ -106,33 +87,10 @@ export default function LoginPage() {
               />
             </div>
             
-            <div className="space-y-2">
-              <Label htmlFor="colegio">Colegio (Opcional para Admin/Monitores)</Label>
-              {loadingColegios ? (
-                <div className="h-11 flex items-center justify-center bg-gray-50 rounded-md border">
-                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
-                </div>
-              ) : (
-                <select
-                  id="colegio"
-                  value={colegioId}
-                  onChange={(e) => setColegioId(e.target.value)}
-                  className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <option value="">Selección automática / Global</option>
-                  {colegios.map((colegio) => (
-                    <option key={colegio.id} value={colegio.id}>
-                      {colegio.nombre_colegio}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
             <Button 
               type="submit" 
               className="w-full h-11 bg-calipso-500 hover:bg-calipso-600 font-bold"
-              disabled={isLoading || loadingColegios}
+              disabled={isLoading}
             >
               {isLoading ? (
                 <>

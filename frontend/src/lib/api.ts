@@ -477,6 +477,16 @@ export const reportesApi = {
     const response = await api.get(`/api/reportes/alumno-detalle/${alumnoId}`, { params });
     return response.data;
   },
+  getGraficosAsistencia: async (params: {
+    anio: number;
+    modo?: string;
+    mes?: number;
+    fecha_inicio?: string;
+    fecha_fin?: string;
+  }) => {
+    const response = await api.get('/api/reportes/graficos-asistencia', { params });
+    return response.data;
+  },
 };
 
 export interface CorreoReporte {

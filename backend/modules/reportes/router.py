@@ -165,4 +165,27 @@ def get_alumno_detalle(
     return res
 
 
+@router.get("/graficos-asistencia")
+def get_graficos_asistencia(
+    anio: int = Query(...),
+    modo: str = Query("mensual"),
+    mes: int = Query(None, ge=1, le=12),
+    fecha_inicio: str = Query(None),
+    fecha_fin: str = Query(None),
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para ver reportes globales")
+    return crud.get_graficos_asistencia(
+        db=db,
+        colegio_id=tenant.colegio_id,
+        anio=anio,
+        modo=modo,
+        mes=mes,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin
+    )
+
+
 

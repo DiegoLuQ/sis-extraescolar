@@ -1145,4 +1145,167 @@ def get_alumno_detalle_asistencia(
     }
 
 
+def get_graficos_asistencia(
+    db: Session,
+    colegio_id: str,
+    anio: int,
+    modo: str = "mensual",
+    mes: Optional[int] = None,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None
+) -> Dict:
+    """
+    Retorna los datos de asistencia por taller y evolución mensual para el módulo
+    de Gráficos, ordenados de mayor a menor porcentaje de asistencia.
+    Soporta modo: 'mensual', 'semestre1', 'semestre2', 'anio', 'rango'.
+    """
+    colegio = db.query(Colegio).filter(Colegio.id == colegio_id).first()
+    colegio_meta = (colegio.meta_asistencia if colegio and colegio.meta_asistencia else META_POR_DEFECTO)
+
+    talleres = db.query(Taller).filter(
+        Taller.colegio_id == colegio_id,
+        Taller.periodo == anio,
+        Taller.is_active == True
+    ).all()
+
+    if not talleres:
+        return {
+            "talleres": [],
+            "evolucion_mensual": [],
+            "resumen": {
+                "total_talleres": 0,
+                "talleres_con_actividad": 0,
+                "talleres_cumplen": 0,
+                "promedio_porcentaje": 0.0,
+                "total_asistencias": 0,
+                "total_registros": 0,
+                "meta_colegio": colegio_meta,
+            }
+        }
+
+    taller_ids = [t.id for t in talleres]
+
+    sesiones_q = db.query(Sesion).filter(
+        Sesion.taller_id.in_(taller_ids),
+        extract('year', Sesion.fecha_sesion) == anio
+    )
+    if modo == "mensual" and mes:
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion) == mes)
+    elif modo == "semestre1":
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion).between(1, 6))
+    elif modo == "semestre2":
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion).between(7, 12))
+    elif modo == "rango":
+        if fecha_inicio:
+            sesiones_q = sesiones_q.filter(func.date(Sesion.fecha_sesion) >= fecha_inicio)
+        if fecha_fin:
+            sesiones_q = sesiones_q.filter(func.date(Sesion.fecha_sesion) <= fecha_fin)
+
+    sesiones = sesiones_q.all()
+    sesion_info = {str(s.id): (str(s.taller_id), s.fecha_sesion) for s in sesiones}
+    sesion_ids = list(sesion_info.keys())
+
+    asistencias = []
+    if sesion_ids:
+        asistencias = db.query(
+            Asistencia.sesion_id, Asistencia.alumno_id, Asistencia.estado_asistencia
+        ).filter(Asistencia.sesion_id.in_(sesion_ids)).all()
+
+    retiros = db.query(
+        Inscripcion.alumno_id, Inscripcion.taller_id, Inscripcion.fecha_retiro
+    ).filter(
+        Inscripcion.taller_id.in_(taller_ids),
+        Inscripcion.estado == EstadoInscripcionEnum.retirado,
+        Inscripcion.fecha_retiro.isnot(None)
+    ).all()
+    retiro_map = {(str(r.alumno_id), str(r.taller_id)): r.fecha_retiro for r in retiros}
+
+    acc = {str(t.id): {"asistencias": 0, "registros": 0} for t in talleres}
+    mes_acc: Dict[int, Dict[str, int]] = {}
+
+    for sesion_id, alumno_id, estado in asistencias:
+        sid = str(sesion_id)
+        if sid not in sesion_info:
+            continue
+        taller_id, fecha = sesion_info[sid]
+        retiro = retiro_map.get((str(alumno_id), taller_id))
+        if retiro and retiro < fecha:
+            continue
+        if taller_id not in acc:
+            continue
+        acc[taller_id]["registros"] += 1
+        m = fecha.month
+        if m not in mes_acc:
+            mes_acc[m] = {"asistencias": 0, "registros": 0}
+        mes_acc[m]["registros"] += 1
+        if estado in ESTADOS_PRESENCIA:
+            acc[taller_id]["asistencias"] += 1
+            mes_acc[m]["asistencias"] += 1
+
+    items = []
+    tot_asist = 0
+    tot_reg = 0
+    cumplen_count = 0
+    con_actividad = 0
+
+    for t in talleres:
+        tid = str(t.id)
+        a = acc[tid]["asistencias"]
+        r = acc[tid]["registros"]
+        tot_asist += a
+        tot_reg += r
+        meta = t.meta_asistencia if t.meta_asistencia else colegio_meta
+        pct = round((a / r) * 100, 1) if r > 0 else 0.0
+        cumple = r > 0 and pct >= meta
+        if r > 0:
+            con_actividad += 1
+        if cumple:
+            cumplen_count += 1
+        items.append({
+            "taller_id": t.id,
+            "nombre_taller": t.nombre_taller,
+            "asistencias": a,
+            "registros": r,
+            "porcentaje": pct,
+            "meta": meta,
+            "cumple": cumple,
+        })
+
+    # Ordenar de mayor a menor % de asistencia; desempate por asistencias desc y nombre asc
+    items.sort(key=lambda x: (-x["porcentaje"], -x["asistencias"], x["nombre_taller"]))
+
+    meses_nombres = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ]
+    evolucion_mensual = []
+    for m_num in sorted(mes_acc.keys()):
+        ma = mes_acc[m_num]["asistencias"]
+        mr = mes_acc[m_num]["registros"]
+        mpct = round((ma / mr) * 100, 1) if mr > 0 else 0.0
+        evolucion_mensual.append({
+            "mes_num": m_num,
+            "mes_label": meses_nombres[m_num - 1],
+            "asistencias": ma,
+            "registros": mr,
+            "porcentaje": mpct,
+        })
+
+    promedio_pct = round((tot_asist / tot_reg) * 100, 1) if tot_reg > 0 else 0.0
+
+    return {
+        "talleres": items,
+        "evolucion_mensual": evolucion_mensual,
+        "resumen": {
+            "total_talleres": len(items),
+            "talleres_con_actividad": con_actividad,
+            "talleres_cumplen": cumplen_count,
+            "promedio_porcentaje": promedio_pct,
+            "total_asistencias": tot_asist,
+            "total_registros": tot_reg,
+            "meta_colegio": colegio_meta,
+        }
+    }
+
+
 

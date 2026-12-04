@@ -17,6 +17,7 @@ import {
   X,
   AlertTriangle,
   BarChart3,
+  BarChart2,
   Mail,
   Clock,
   CalendarClock,
@@ -53,6 +54,7 @@ const navigationAdmin = [
   { name: "Alta Inasistencia", href: "/dashboard/alta-inasistencia", icon: AlertTriangle, modulo: "alertas" },
   { name: "Alertas", href: "/dashboard/alertas", icon: AlertTriangle, modulo: "alertas" },
   { name: "Reportes", href: "/dashboard/reportes", icon: BarChart3, modulo: "reportes" },
+  { name: "Gráficos", href: "/dashboard/graficos", icon: BarChart2, modulo: "reportes" },
   { name: "Correos", href: "/dashboard/correos", icon: Mail, modulo: "correos" },
   { name: "Reportes Programados", href: "/dashboard/reportes-programados", icon: CalendarClock, modulo: "reportes_programados" },
   { name: "Roles y Permisos", href: "/dashboard/roles", icon: Settings, modulo: "roles" },
@@ -69,6 +71,7 @@ const navigationCoordinador = [
   { name: "Alta Inasistencia", href: "/dashboard/alta-inasistencia", icon: AlertTriangle, modulo: "alertas" },
   { name: "Alertas", href: "/dashboard/alertas", icon: AlertTriangle, modulo: "alertas" },
   { name: "Reportes", href: "/dashboard/reportes", icon: BarChart3, modulo: "reportes" },
+  { name: "Gráficos", href: "/dashboard/graficos", icon: BarChart2, modulo: "reportes" },
 ];
 
 const navigationMonitor = [

@@ -178,6 +178,7 @@ export default function GraficosPage() {
   const [talleresPorGrafico, setTalleresPorGrafico] = useState<number>(15);
   const [metrica, setMetrica] = useState<MetricaGrafico>("porcentaje");
   const [ocultarSinActividad, setOcultarSinActividad] = useState<boolean>(true);
+  const [mostrarMeta, setMostrarMeta] = useState<boolean>(true);
 
   // Filtro multi-check de talleres (IDs desmarcados)
   const [excludedTallerIds, setExcludedTallerIds] = useState<string[]>([]);
@@ -559,18 +560,36 @@ export default function GraficosPage() {
 
               {/* Opciones secundarias */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="ocultar-sin-actividad"
-                    checked={ocultarSinActividad}
-                    onCheckedChange={(v) => setOcultarSinActividad(!!v)}
-                  />
-                  <label
-                    htmlFor="ocultar-sin-actividad"
-                    className="text-xs font-medium text-gray-600 cursor-pointer"
-                  >
-                    Ocultar talleres sin registros en este período
-                  </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="ocultar-sin-actividad"
+                      checked={ocultarSinActividad}
+                      onCheckedChange={(v) => setOcultarSinActividad(!!v)}
+                    />
+                    <label
+                      htmlFor="ocultar-sin-actividad"
+                      className="text-xs font-medium text-gray-600 cursor-pointer"
+                    >
+                      Ocultar talleres sin registros en este período
+                    </label>
+                  </div>
+
+                  {metrica === "porcentaje" && (
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="mostrar-meta"
+                        checked={mostrarMeta}
+                        onCheckedChange={(v) => setMostrarMeta(!!v)}
+                      />
+                      <label
+                        htmlFor="mostrar-meta"
+                        className="text-xs font-medium text-gray-600 cursor-pointer"
+                      >
+                        Mostrar línea de meta ({metaColegio}%)
+                      </label>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-gray-600">
@@ -581,7 +600,9 @@ export default function GraficosPage() {
                     />
                     {isMacaya ? "Colegio Macaya" : "Colegio Diego Portales"}
                   </span>
-                  <span className="text-gray-400">| Meta colegio: {metaColegio}%</span>
+                  {mostrarMeta && metrica === "porcentaje" && (
+                    <span className="text-gray-400">| Meta colegio: {metaColegio}%</span>
+                  )}
                 </div>
               </div>
             </CardContent>
@@ -682,7 +703,7 @@ export default function GraficosPage() {
                               unit={metrica === "porcentaje" ? "%" : ""}
                             />
                             <Tooltip content={<EvolucionTooltip />} />
-                            {metrica === "porcentaje" && (
+                            {mostrarMeta && metrica === "porcentaje" && (
                               <ReferenceLine
                                 y={metaColegio}
                                 stroke={schoolRefColor}
@@ -804,7 +825,7 @@ export default function GraficosPage() {
                                     }
                                   />
                                   <Tooltip content={<TallerTooltip />} />
-                                  {metrica === "porcentaje" && (
+                                  {mostrarMeta && metrica === "porcentaje" && (
                                     <ReferenceLine
                                       x={metaColegio}
                                       stroke={schoolRefColor}

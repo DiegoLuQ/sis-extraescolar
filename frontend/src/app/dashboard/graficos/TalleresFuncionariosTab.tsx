@@ -121,6 +121,8 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
 
   const chartTalleresRef = useRef<HTMLDivElement>(null);
   const chartMensualRef = useRef<HTMLDivElement>(null);
+  const chartPromedioSemanalRef = useRef<HTMLDivElement>(null);
+  const chartPromedioMensualRef = useRef<HTMLDivElement>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -337,6 +339,62 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
       mes: m.nombre,
       total: data.totales_mensuales[m.num.toString()] || 0,
     }));
+  }, [data, mesesFiltradosGrafico]);
+
+  const { chartPromedioSemanalData, chartPromedioMensualData } = useMemo(() => {
+    if (!data) return { chartPromedioSemanalData: [], chartPromedioMensualData: [] };
+    const base = data.filas.map((f) => {
+      let totalAsistencias = 0;
+      let semanasActivas = 0;
+      let mesesActivos = 0;
+
+      for (const m of mesesFiltradosGrafico) {
+        const mKey = m.num.toString();
+        const sem = f.semanas_por_mes[mKey];
+        if (sem) {
+          const vals = [sem.semana_1, sem.semana_2, sem.semana_3, sem.semana_4, sem.semana_5];
+          for (const v of vals) {
+            if (v > 0) {
+              totalAsistencias += v;
+              semanasActivas += 1;
+            }
+          }
+        }
+        if ((f.totales_por_mes[mKey] || 0) > 0) {
+          mesesActivos += 1;
+        }
+      }
+
+      const promedioSemanal =
+        semanasActivas > 0 ? Math.round((totalAsistencias / semanasActivas) * 10) / 10 : 0;
+      const promedioMensual =
+        mesesActivos > 0 ? Math.round((totalAsistencias / mesesActivos) * 10) / 10 : 0;
+
+      return {
+        id: f.id,
+        nombre: f.nombre,
+        totalAsistencias,
+        semanasActivas,
+        mesesActivos,
+        promedioSemanal,
+        promedioMensual,
+      };
+    });
+
+    const semanal = [...base].sort(
+      (a, b) =>
+        b.promedioSemanal - a.promedioSemanal ||
+        b.totalAsistencias - a.totalAsistencias ||
+        a.nombre.localeCompare(b.nombre)
+    );
+    const mensual = [...base].sort(
+      (a, b) =>
+        b.promedioMensual - a.promedioMensual ||
+        b.totalAsistencias - a.totalAsistencias ||
+        a.nombre.localeCompare(b.nombre)
+    );
+
+    return { chartPromedioSemanalData: semanal, chartPromedioMensualData: mensual };
   }, [data, mesesFiltradosGrafico]);
 
   const mesActivoNombre =
@@ -782,6 +840,159 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
               </CardContent>
             </Card>
           </div>
+          </div>
+
+          {/* Gráficos de Asistencia Promedio (Semanal y Mensual) */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* Promedio Semanal por Taller */}
+            <div ref={chartPromedioSemanalRef}>
+              <Card className="border-0 shadow-md bg-white overflow-hidden">
+                <CardHeader className="bg-slate-50/60 border-b border-slate-100 py-3 px-5 flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                      <BarChart2 className="h-4 w-4 text-calipso-600" />
+                      Asistencia Promedio Semanal por Taller
+                    </CardTitle>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {graficoPeriodoTitulo} · Promedio por semana con actividad
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      handleDownloadJpg(
+                        chartPromedioSemanalRef,
+                        `funcionarios_promedio_semanal_${graficoModo}_${anio}`
+                      )
+                    }
+                    className="h-7 text-xs font-bold gap-1"
+                  >
+                    <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
+                    JPG
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-4">
+                  <div
+                    style={{ height: Math.max(260, chartPromedioSemanalData.length * 42 + 40) }}
+                    className="w-full"
+                  >
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={chartPromedioSemanalData}
+                        layout="vertical"
+                        margin={{ top: 10, right: 44, left: 10, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis
+                          type="category"
+                          dataKey="nombre"
+                          width={140}
+                          tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
+                        />
+                        <Tooltip
+                          formatter={(value: any, _name: any, props: any) => [
+                            `${value} prom./sem (${props.payload.totalAsistencias} en ${props.payload.semanasActivas} sem.)`,
+                            "Promedio Semanal",
+                          ]}
+                          contentStyle={{ fontSize: 12, borderRadius: 8 }}
+                        />
+                        <Bar dataKey="promedioSemanal" radius={[0, 6, 6, 0]} barSize={22}>
+                          {chartPromedioSemanalData.map((item) => (
+                            <Cell
+                              key={item.id}
+                              fill={item.promedioSemanal > 0 ? barColor : "#cbd5e1"}
+                            />
+                          ))}
+                          <LabelList
+                            dataKey="promedioSemanal"
+                            position="right"
+                            style={{ fontSize: 11, fontWeight: 700, fill: "#1e293b" }}
+                          />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Promedio Mensual por Taller */}
+            <div ref={chartPromedioMensualRef}>
+              <Card className="border-0 shadow-md bg-white overflow-hidden">
+                <CardHeader className="bg-slate-50/60 border-b border-slate-100 py-3 px-5 flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                      <TrendingUp className="h-4 w-4 text-calipso-600" />
+                      Asistencia Promedio Mensual por Taller
+                    </CardTitle>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {graficoPeriodoTitulo} · Promedio por mes con actividad
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      handleDownloadJpg(
+                        chartPromedioMensualRef,
+                        `funcionarios_promedio_mensual_${graficoModo}_${anio}`
+                      )
+                    }
+                    className="h-7 text-xs font-bold gap-1"
+                  >
+                    <ImageDown className="h-3.5 w-3.5 text-calipso-600" />
+                    JPG
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-4">
+                  <div
+                    style={{ height: Math.max(260, chartPromedioMensualData.length * 42 + 40) }}
+                    className="w-full"
+                  >
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={chartPromedioMensualData}
+                        layout="vertical"
+                        margin={{ top: 10, right: 44, left: 10, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis
+                          type="category"
+                          dataKey="nombre"
+                          width={140}
+                          tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
+                        />
+                        <Tooltip
+                          formatter={(value: any, _name: any, props: any) => [
+                            `${value} prom./mes (${props.payload.totalAsistencias} en ${props.payload.mesesActivos} mes(es))`,
+                            "Promedio Mensual",
+                          ]}
+                          contentStyle={{ fontSize: 12, borderRadius: 8 }}
+                        />
+                        <Bar dataKey="promedioMensual" radius={[0, 6, 6, 0]} barSize={22}>
+                          {chartPromedioMensualData.map((item) => (
+                            <Cell
+                              key={item.id}
+                              fill={item.promedioMensual > 0 ? barColor : "#cbd5e1"}
+                            />
+                          ))}
+                          <LabelList
+                            dataKey="promedioMensual"
+                            position="right"
+                            style={{ fontSize: 11, fontWeight: 700, fill: "#1e293b" }}
+                          />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </div>
       )}

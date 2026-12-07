@@ -47,6 +47,7 @@ import {
   LabelList,
   Cell,
 } from "recharts";
+import AnalisisEstadisticoFuncionarios from "./AnalisisEstadisticoFuncionarios";
 
 const MESES_ESCOLARES = [
   { num: 3, nombre: "Marzo" },
@@ -994,6 +995,18 @@ export default function TalleresFuncionariosTab({ anio, isMacaya = false }: Prop
               </Card>
             </div>
           </div>
+
+          {/* 4. Análisis Estadístico de Asistencia Habitual (Mediana / IQR) */}
+          <AnalisisEstadisticoFuncionarios
+            anio={anio}
+            filas={data.filas}
+            mesesFiltrados={mesesFiltradosGrafico}
+            periodoTitulo={graficoPeriodoTitulo}
+            graficoModo={graficoModo}
+            fechaInicio={graficoFechaInicio}
+            fechaFin={graficoFechaFin}
+            isMacaya={isMacaya}
+          />
         </div>
       )}
     </div>

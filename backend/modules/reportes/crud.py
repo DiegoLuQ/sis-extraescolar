@@ -1495,4 +1495,279 @@ def upsert_asistencias_funcionarios_mes(db: Session, colegio_id: str, anio: int,
     return {"guardados": guardados}
 
 
+def _calc_median(values: List[int | float]) -> float:
+    if not values:
+        return 0.0
+    s = sorted(values)
+    mid = len(s) // 2
+    if len(s) % 2 == 0:
+        return round((s[mid - 1] + s[mid]) / 2, 1)
+    return round(float(s[mid]), 1)
+
+
+def _calc_percentile(sorted_vals: List[float], p: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return float(sorted_vals[0])
+    pos = (len(sorted_vals) - 1) * p
+    base = int(pos)
+    rest = pos - base
+    if base + 1 < len(sorted_vals):
+        return float(sorted_vals[base] + rest * (sorted_vals[base + 1] - sorted_vals[base]))
+    return float(sorted_vals[base])
+
+
+def _calc_iqr_bounds(values: List[int | float]) -> Dict:
+    if len(values) < 4:
+        return {"has_bounds": False, "q1": 0.0, "q3": 0.0, "iqr": 0.0, "lower": 0.0, "upper": 0.0}
+    s = sorted([float(v) for v in values])
+    q1 = round(_calc_percentile(s, 0.25), 1)
+    q3 = round(_calc_percentile(s, 0.75), 1)
+    iqr = round(q3 - q1, 1)
+    lower = round(q1 - 1.5 * iqr, 1)
+    upper = round(q3 + 1.5 * iqr, 1)
+    return {"has_bounds": True, "q1": q1, "q3": q3, "iqr": iqr, "lower": lower, "upper": upper}
+
+
+def get_estadistica_habitual_alumnos(
+    db: Session,
+    colegio_id: str,
+    anio: int,
+    modo: str = "mensual",
+    mes: Optional[int] = None,
+    fecha_inicio: Optional[str] = None,
+    fecha_fin: Optional[str] = None,
+    taller_id: Optional[str] = None,
+) -> Dict:
+    """
+    Análisis estadístico de asistencia habitual por taller de alumnos (Mediana,
+    Promedio por sesión, Evolución cronológica por fecha real, Mensual habitual e IQR).
+    Solo considera sesiones que efectivamente tuvieron registros de asistencia (> 0 registros).
+    """
+    talleres = db.query(Taller).filter(
+        Taller.colegio_id == colegio_id,
+        Taller.periodo == anio,
+        Taller.is_active == True
+    ).all()
+
+    if not talleres:
+        return {
+            "resumen": {
+                "mediana_sesion": 0.0,
+                "promedio_sesion": 0.0,
+                "total_acumulado": 0,
+                "num_sesiones": 0,
+                "atipicos_count": 0,
+            },
+            "iqr_sesiones": {"has_bounds": False, "q1": 0, "q3": 0, "iqr": 0, "lower": 0, "upper": 0},
+            "iqr_mensual": {"has_bounds": False, "q1": 0, "q3": 0, "iqr": 0, "lower": 0, "upper": 0},
+            "mediana_mensual": 0.0,
+            "comparativa_talleres": [],
+            "evolucion_sesiones": [],
+            "mensual_habitual": [],
+        }
+
+    taller_ids = [t.id for t in talleres]
+    taller_name_map = {str(t.id): t.nombre_taller for t in talleres}
+
+    sesiones_q = db.query(Sesion).filter(
+        Sesion.taller_id.in_(taller_ids),
+        extract('year', Sesion.fecha_sesion) == anio
+    )
+    if modo == "mensual" and mes:
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion) == mes)
+    elif modo == "semestre1":
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion).between(1, 6))
+    elif modo == "semestre2":
+        sesiones_q = sesiones_q.filter(extract('month', Sesion.fecha_sesion).between(7, 12))
+    elif modo == "rango":
+        if fecha_inicio:
+            sesiones_q = sesiones_q.filter(func.date(Sesion.fecha_sesion) >= fecha_inicio)
+        if fecha_fin:
+            sesiones_q = sesiones_q.filter(func.date(Sesion.fecha_sesion) <= fecha_fin)
+
+    sesiones = sesiones_q.order_by(Sesion.fecha_sesion.asc()).all()
+    sesion_info = {str(s.id): (str(s.taller_id), s.fecha_sesion) for s in sesiones}
+    sesion_ids = list(sesion_info.keys())
+
+    asistencias = []
+    if sesion_ids:
+        asistencias = db.query(
+            Asistencia.sesion_id, Asistencia.alumno_id, Asistencia.estado_asistencia
+        ).filter(Asistencia.sesion_id.in_(sesion_ids)).all()
+
+    retiros = db.query(
+        Inscripcion.alumno_id, Inscripcion.taller_id, Inscripcion.fecha_retiro
+    ).filter(
+        Inscripcion.taller_id.in_(taller_ids),
+        Inscripcion.estado == EstadoInscripcionEnum.retirado,
+        Inscripcion.fecha_retiro.isnot(None)
+    ).all()
+    retiro_map = {(str(r.alumno_id), str(r.taller_id)): r.fecha_retiro for r in retiros}
+
+    # Acumular por sesion_id
+    sesion_acc: Dict[str, Dict] = {}
+    for sesion_id, alumno_id, estado in asistencias:
+        sid = str(sesion_id)
+        if sid not in sesion_info:
+            continue
+        tid, fecha = sesion_info[sid]
+        retiro = retiro_map.get((str(alumno_id), tid))
+        if retiro and retiro < fecha:
+            continue
+        if sid not in sesion_acc:
+            sesion_acc[sid] = {"taller_id": tid, "fecha": fecha, "presentes": 0, "registros": 0}
+        sesion_acc[sid]["registros"] += 1
+        if estado in ESTADOS_PRESENCIA:
+            sesion_acc[sid]["presentes"] += 1
+
+    # Comparativa por taller (mediana y promedio por sesión realizada)
+    taller_sessions_vals: Dict[str, List[int]] = {str(t.id): [] for t in talleres}
+    for s_data in sesion_acc.values():
+        if s_data["registros"] > 0:
+            taller_sessions_vals[s_data["taller_id"]].append(s_data["presentes"])
+
+    comparativa_talleres = []
+    for t in talleres:
+        tid = str(t.id)
+        vals = taller_sessions_vals[tid]
+        comparativa_talleres.append({
+            "taller_id": t.id,
+            "nombre_taller": t.nombre_taller,
+            "mediana": _calc_median(vals),
+            "promedio": round(sum(vals) / len(vals), 1) if vals else 0.0,
+            "sesiones": len(vals),
+            "total": sum(vals),
+        })
+
+    comparativa_talleres.sort(
+        key=lambda x: (-x["mediana"], -x["promedio"], -x["total"], x["nombre_taller"])
+    )
+
+    # Evolución cronológica para el scope (taller específico o todos los talleres agrupados por fecha)
+    if taller_id:
+        scoped_sessions = [
+            s_data for s_data in sesion_acc.values()
+            if s_data["taller_id"] == str(taller_id) and s_data["registros"] > 0
+        ]
+        scoped_sessions.sort(key=lambda x: x["fecha"])
+        evol_base = [
+            {
+                "fecha_iso": s["fecha"].strftime("%Y-%m-%d"),
+                "fecha_label": s["fecha"].strftime("%d/%m"),
+                "mes_num": s["fecha"].month,
+                "asistencias": s["presentes"],
+                "sesiones_dia": 1,
+            }
+            for s in scoped_sessions
+        ]
+    else:
+        date_map: Dict[datetime.date, Dict[str, int]] = {}
+        for s_data in sesion_acc.values():
+            if s_data["registros"] <= 0:
+                continue
+            f = s_data["fecha"]
+            if f not in date_map:
+                date_map[f] = {"asistencias": 0, "sesiones_dia": 0}
+            date_map[f]["asistencias"] += s_data["presentes"]
+            date_map[f]["sesiones_dia"] += 1
+        evol_base = [
+            {
+                "fecha_iso": f.strftime("%Y-%m-%d"),
+                "fecha_label": f.strftime("%d/%m"),
+                "mes_num": f.month,
+                "asistencias": date_map[f]["asistencias"],
+                "sesiones_dia": date_map[f]["sesiones_dia"],
+            }
+            for f in sorted(date_map.keys())
+        ]
+
+    ses_values = [x["asistencias"] for x in evol_base]
+    med_sesion = _calc_median(ses_values)
+    prom_sesion = round(sum(ses_values) / len(ses_values), 1) if ses_values else 0.0
+    tot_acumulado = sum(ses_values)
+    num_sesiones = len(evol_base)
+    iqr_ses = _calc_iqr_bounds(ses_values)
+
+    atipicos_count = 0
+    evolucion_sesiones = []
+    for item in evol_base:
+        v = item["asistencias"]
+        outlier_tipo = None
+        if iqr_ses["has_bounds"]:
+            if v > iqr_ses["upper"]:
+                outlier_tipo = "alto"
+            elif v < iqr_ses["lower"]:
+                outlier_tipo = "bajo"
+        if outlier_tipo:
+            atipicos_count += 1
+        evolucion_sesiones.append({
+            **item,
+            "outlier_tipo": outlier_tipo,
+            "is_outlier": outlier_tipo is not None,
+        })
+
+    # Asistencia Mensual Habitual = Total del mes / Sesiones realizadas en el mes
+    meses_nombres = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ]
+    mes_map: Dict[int, Dict[str, int]] = {}
+    for item in evolucion_sesiones:
+        m = item["mes_num"]
+        if m not in mes_map:
+            mes_map[m] = {"total": 0, "count": 0}
+        mes_map[m]["total"] += item["asistencias"]
+        mes_map[m]["count"] += 1
+
+    mensual_base = []
+    for m_num in sorted(mes_map.keys()):
+        tot_m = mes_map[m_num]["total"]
+        cnt_m = mes_map[m_num]["count"]
+        prom_m = round(tot_m / cnt_m, 1) if cnt_m > 0 else 0.0
+        mensual_base.append({
+            "mes_num": m_num,
+            "mes": meses_nombres[m_num - 1],
+            "total_mes": tot_m,
+            "sesiones_mes": cnt_m,
+            "promedio_por_sesion": prom_m,
+        })
+
+    mensual_vals = [x["promedio_por_sesion"] for x in mensual_base]
+    med_mensual = _calc_median(mensual_vals)
+    iqr_men = _calc_iqr_bounds(mensual_vals)
+
+    mensual_habitual = []
+    for m_item in mensual_base:
+        v = m_item["promedio_por_sesion"]
+        outlier_tipo = None
+        if iqr_men["has_bounds"]:
+            if v > iqr_men["upper"]:
+                outlier_tipo = "alto"
+            elif v < iqr_men["lower"]:
+                outlier_tipo = "bajo"
+        mensual_habitual.append({
+            **m_item,
+            "outlier_tipo": outlier_tipo,
+            "is_outlier": outlier_tipo is not None,
+        })
+
+    return {
+        "resumen": {
+            "mediana_sesion": med_sesion,
+            "promedio_sesion": prom_sesion,
+            "total_acumulado": tot_acumulado,
+            "num_sesiones": num_sesiones,
+            "atipicos_count": atipicos_count,
+        },
+        "iqr_sesiones": iqr_ses,
+        "iqr_mensual": iqr_men,
+        "mediana_mensual": med_mensual,
+        "comparativa_talleres": comparativa_talleres,
+        "evolucion_sesiones": evolucion_sesiones,
+        "mensual_habitual": mensual_habitual,
+    }
+
+
 

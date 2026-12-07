@@ -518,6 +518,17 @@ export const reportesApi = {
     const response = await api.put('/api/reportes/talleres-funcionarios/asistencias', data);
     return response.data;
   },
+  getEstadisticaHabitualAlumnos: async (params: {
+    anio: number;
+    modo?: string;
+    mes?: number;
+    fecha_inicio?: string;
+    fecha_fin?: string;
+    taller_id?: string;
+  }) => {
+    const response = await api.get('/api/reportes/estadistica-habitual-alumnos', { params });
+    return response.data;
+  },
 };
 
 export interface CorreoReporte {

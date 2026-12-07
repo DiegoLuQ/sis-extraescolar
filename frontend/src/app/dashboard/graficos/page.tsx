@@ -41,6 +41,7 @@ import {
   LabelList,
 } from "recharts";
 import TalleresFuncionariosTab from "./TalleresFuncionariosTab";
+import AnalisisEstadisticoAlumnos from "./AnalisisEstadisticoAlumnos";
 
 const MESES = [
   { value: "1", label: "Enero" },
@@ -187,6 +188,7 @@ export default function GraficosPage() {
 
   const [data, setData] = useState<GraficosResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [statsRefreshKey, setStatsRefreshKey] = useState<number>(0);
 
   // Refs para descarga JPG
   const evolucionChartRef = useRef<HTMLDivElement>(null);
@@ -549,7 +551,10 @@ export default function GraficosPage() {
                   <Button
                     type="button"
                     size="sm"
-                    onClick={() => fetchGraficos("rango", anio, mes, fechaInicio, fechaFin)}
+                    onClick={() => {
+                      fetchGraficos("rango", anio, mes, fechaInicio, fechaFin);
+                      setStatsRefreshKey((k) => k + 1);
+                    }}
                     className="h-8 text-xs font-bold bg-calipso-600 hover:bg-calipso-700 text-white ml-2"
                   >
                     <Filter className="h-3.5 w-3.5 mr-1" />
@@ -994,6 +999,21 @@ export default function GraficosPage() {
                   </div>
                 </div>
               )}
+
+              {/* Análisis Estadístico de Asistencia Habitual (Mediana / IQR) */}
+              <AnalisisEstadisticoAlumnos
+                anio={anio}
+                modo={modo}
+                mes={mes}
+                fechaInicio={fechaInicio}
+                fechaFin={fechaFin}
+                periodoTitulo={periodoTitulo}
+                talleresPorGrafico={talleresPorGrafico}
+                excludedTallerIds={excludedTallerIds}
+                ocultarSinActividad={ocultarSinActividad}
+                isMacaya={isMacaya}
+                refreshKey={statsRefreshKey}
+              />
             </>
           )}
         </TabsContent>

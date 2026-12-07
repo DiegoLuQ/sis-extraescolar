@@ -268,4 +268,29 @@ def save_asistencias_funcionarios_mes(
     )
 
 
+@router.get("/estadistica-habitual-alumnos")
+def get_estadistica_habitual_alumnos(
+    anio: int = Query(...),
+    modo: str = Query("mensual"),
+    mes: int = Query(None, ge=1, le=12),
+    fecha_inicio: str = Query(None),
+    fecha_fin: str = Query(None),
+    taller_id: str = Query(None),
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_current_tenant)
+):
+    if tenant.rol == "monitor":
+        raise HTTPException(status_code=403, detail="No tienes permisos para ver reportes globales")
+    return crud.get_estadistica_habitual_alumnos(
+        db=db,
+        colegio_id=tenant.colegio_id,
+        anio=anio,
+        modo=modo,
+        mes=mes,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        taller_id=taller_id
+    )
+
+
 
